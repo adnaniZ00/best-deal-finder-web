@@ -9,10 +9,9 @@ export default function App() {
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Detect if this tab was opened from the email confirmation link
+  // Detect if this tab was opened from the email confirmation link (/confirmed)
   const [isConfirmationTab] = useState(() => {
-    const params = new URLSearchParams(window.location.search);
-    return params.get('confirmed') === 'true';
+    return window.location.pathname.replace(/\/+$/, '') === '/confirmed';
   });
 
   // 1. Handle email confirmation callback + listen for login/logout events
@@ -20,7 +19,6 @@ export default function App() {
     let isMounted = true;
 
     const initializeAuth = async () => {
-      // If Supabase redirected back with a PKCE ?code= parameter, exchange it
       const urlParams = new URLSearchParams(window.location.search);
       const authCode = urlParams.get('code');
 
@@ -31,6 +29,17 @@ export default function App() {
       const {
         data: { session: currentSession },
       } = await supabase.auth.getSession();
+
+      // If this is the confirmation-only tab, sign out locally so this device
+      // stays on the confirmation screen without affecting the original device
+      if (isConfirmationTab && currentSession) {
+        await supabase.auth.signOut({ scope: 'local' });
+        if (isMounted) {
+          setSession(null);
+          setLoading(false);
+        }
+        return;
+      }
 
       if (isMounted) {
         setSession(currentSession);
@@ -43,7 +52,7 @@ export default function App() {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, newSession) => {
-      if (!isMounted) return;
+      if (!isMounted || isConfirmationTab) return;
       setSession(newSession);
       setLoading(false);
     });
@@ -52,7 +61,7 @@ export default function App() {
       isMounted = false;
       subscription.unsubscribe();
     };
-  }, []);
+  }, [isConfirmationTab]);
 
   // 2. Whenever the logged-in user changes, fetch their role from public.profiles
   useEffect(() => {

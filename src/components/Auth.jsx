@@ -50,7 +50,6 @@ export default function Auth() {
       }
     }, 3000);
 
-    // Cleanup timer if the user leaves this screen or logs in
     return () => clearInterval(intervalId);
   }, [waitingForConfirmation, email, password]);
 
@@ -66,17 +65,15 @@ export default function Auth() {
           email,
           password,
           options: {
-            // Send the email link to a confirmation-only screen
-            emailRedirectTo: `${window.location.origin}/?confirmed=true`,
+            // Use a clean path so Supabase preserves it during redirect
+            emailRedirectTo: `${window.location.origin}/confirmed`,
           },
         });
         if (signUpError) throw signUpError;
 
         if (data?.session) {
-          // If email confirmation is disabled in Supabase, user is already signed in
           setMessage('Account created! Redirecting to your dashboard...');
         } else {
-          // Switch this page to the waiting screen that polls for confirmation
           setWaitingForConfirmation(true);
         }
       } else {
