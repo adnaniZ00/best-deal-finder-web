@@ -9,21 +9,52 @@ export default function App() {
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // 1. Check current session on first load + listen for future login/logout events
+  // 1. Handle email confirmation callback + listen for login/logout events
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setLoading(false);
-    });
+    let isMounted = true;
+
+    const initializeAuth = async () => {
+      // If Supabase redirected back with a PKCE ?code= parameter, exchange it for a session
+      const urlParams = new URLSearchParams(window.location.search);
+      const authCode = urlParams.get('code');
+
+      if (authCode) {
+        const { error } = await supabase.auth.exchangeCodeForSession(authCode);
+        if (!error) {
+          window.history.replaceState({}, document.title, window.location.pathname);
+        }
+      }
+
+      const {
+        data: { session: currentSession },
+      } = await supabase.auth.getSession();
+
+      if (isMounted) {
+        setSession(currentSession);
+        setLoading(false);
+      }
+    };
+
+    initializeAuth();
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session);
+    } = supabase.auth.onAuthStateChange((event, newSession) => {
+      if (!isMounted) return;
+
+      setSession(newSession);
+      setLoading(false);
+
+      // Clean #access_token=... from the URL after email confirmation auto-login
+      if (event === 'SIGNED_IN' && window.location.hash.includes('access_token')) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
     });
 
-    // Cleanup listener when component unmounts
-    return () => subscription.unsubscribe();
+    return () => {
+      isMounted = false;
+      subscription.unsubscribe();
+    };
   }, []);
 
   // 2. Whenever the logged-in user changes, fetch their role from public.profiles
