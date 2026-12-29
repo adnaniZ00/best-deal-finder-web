@@ -2,27 +2,30 @@ import { useEffect, useState } from 'react';
 import { supabase } from './supabaseClient';
 import Auth from './components/Auth';
 import Dashboard from './components/Dashboard';
-import { LogOut, ShieldCheck, User, Loader2, Tag } from 'lucide-react';
+import { LogOut, ShieldCheck, User, Loader2, Tag, CheckCircle2 } from 'lucide-react';
 
 export default function App() {
   const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  // Detect if this tab was opened from the email confirmation link
+  const [isConfirmationTab] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('confirmed') === 'true';
+  });
+
   // 1. Handle email confirmation callback + listen for login/logout events
   useEffect(() => {
     let isMounted = true;
 
     const initializeAuth = async () => {
-      // If Supabase redirected back with a PKCE ?code= parameter, exchange it for a session
+      // If Supabase redirected back with a PKCE ?code= parameter, exchange it
       const urlParams = new URLSearchParams(window.location.search);
       const authCode = urlParams.get('code');
 
       if (authCode) {
-        const { error } = await supabase.auth.exchangeCodeForSession(authCode);
-        if (!error) {
-          window.history.replaceState({}, document.title, window.location.pathname);
-        }
+        await supabase.auth.exchangeCodeForSession(authCode);
       }
 
       const {
@@ -39,16 +42,10 @@ export default function App() {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((event, newSession) => {
+    } = supabase.auth.onAuthStateChange((_event, newSession) => {
       if (!isMounted) return;
-
       setSession(newSession);
       setLoading(false);
-
-      // Clean #access_token=... from the URL after email confirmation auto-login
-      if (event === 'SIGNED_IN' && window.location.hash.includes('access_token')) {
-        window.history.replaceState({}, document.title, window.location.pathname);
-      }
     });
 
     return () => {
@@ -59,7 +56,7 @@ export default function App() {
 
   // 2. Whenever the logged-in user changes, fetch their role from public.profiles
   useEffect(() => {
-    if (!session?.user) {
+    if (!session?.user || isConfirmationTab) {
       setProfile(null);
       return;
     }
@@ -77,11 +74,29 @@ export default function App() {
     };
 
     fetchProfile();
-  }, [session]);
+  }, [session, isConfirmationTab]);
 
   const handleSignOut = async () => {
     await supabase.auth.signOut();
   };
+
+  // Confirmation-only screen (shown on the device/tab where the email link was tapped)
+  if (isConfirmationTab) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
+        <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-8 shadow-xl text-center space-y-4">
+          <div className="w-12 h-12 mx-auto rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center">
+            <CheckCircle2 className="w-6 h-6 text-emerald-400" />
+          </div>
+          <h1 className="text-xl font-bold tracking-tight">Email Confirmed!</h1>
+          <p className="text-sm text-slate-400">
+            Your account is verified. You can close this tab now—your original device will
+            automatically open your dashboard in a moment.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   if (loading) {
     return (
