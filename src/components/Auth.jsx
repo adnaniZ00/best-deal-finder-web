@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { supabase } from '../supabaseClient';
 import { Tag, Mail, Lock, Loader2, AlertCircle, CheckCircle2 } from 'lucide-react';
 
@@ -10,6 +10,21 @@ export default function Auth() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
+  // Show any auth error returned by Supabase in the URL hash or query string
+  useEffect(() => {
+    const hashParams = new URLSearchParams(window.location.hash.substring(1));
+    const queryParams = new URLSearchParams(window.location.search);
+
+    const errorDescription =
+      hashParams.get('error_description') || queryParams.get('error_description');
+
+    if (errorDescription) {
+      setError(decodeURIComponent(errorDescription.replace(/\+/g, ' ')));
+      // Clean the error parameters from the address bar
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+  }, []);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
@@ -18,12 +33,23 @@ export default function Auth() {
 
     try {
       if (isSignUp) {
-        const { error: signUpError } = await supabase.auth.signUp({
+        const { data, error: signUpError } = await supabase.auth.signUp({
           email,
           password,
+          options: {
+            emailRedirectTo: window.location.origin,
+          },
         });
         if (signUpError) throw signUpError;
-        setMessage('Account created! Check your email to confirm, or sign in if auto-confirm is on.');
+
+        if (data?.session) {
+          // If email confirmation is disabled, user is already signed in
+          setMessage('Account created! Redirecting to your dashboard...');
+        } else {
+          setMessage(
+            'Account created! Check your inbox and click the confirmation link to automatically enter your dashboard.'
+          );
+        }
       } else {
         const { error: signInError } = await supabase.auth.signInWithPassword({
           email,
@@ -49,7 +75,9 @@ export default function Auth() {
           <div>
             <h1 className="text-xl font-bold tracking-tight">Best Deal Finder</h1>
             <p className="text-sm text-slate-400">
-              {isSignUp ? 'Create a free account (track up to 2 products)' : 'Sign in to your price tracker'}
+              {isSignUp
+                ? 'Create a free account (track up to 2 products)'
+                : 'Sign in to your price tracker'}
             </p>
           </div>
         </div>
